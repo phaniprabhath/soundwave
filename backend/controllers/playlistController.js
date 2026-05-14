@@ -3,7 +3,7 @@ const Song = require('../models/Song');
 
 exports.createPlaylist = async (req, res) => {
   try {
-    const { name, description, isPublic } = req.body;
+    const { name, description, isPublic, isOffline, coverImage } = req.body;
 
     if (!name) {
       return res.status(400).json({ error: 'Playlist name required' });
@@ -13,6 +13,8 @@ exports.createPlaylist = async (req, res) => {
       name,
       description,
       isPublic: isPublic ?? false,
+      isOffline: Boolean(isOffline),
+      coverImage: coverImage || '',
       userId: req.userId,
       songs: [],
     });
@@ -114,7 +116,7 @@ exports.removeSongFromPlaylist = async (req, res) => {
 
 exports.updatePlaylist = async (req, res) => {
   try {
-    const { name, description, isPublic } = req.body;
+    const { name, description, isPublic, isOffline, coverImage } = req.body;
     const playlistId = req.params.id;
 
     const playlist = await Playlist.findById(playlistId);
@@ -129,8 +131,11 @@ exports.updatePlaylist = async (req, res) => {
     if (name) playlist.name = name;
     if (description !== undefined) playlist.description = description;
     if (isPublic !== undefined) playlist.isPublic = isPublic;
+    if (isOffline !== undefined) playlist.isOffline = Boolean(isOffline);
+    if (coverImage !== undefined) playlist.coverImage = coverImage;
 
     await playlist.save();
+    await playlist.populate('songs');
     res.json(playlist);
   } catch (error) {
     console.error('[v0] Update playlist error:', error);

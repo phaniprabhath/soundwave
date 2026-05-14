@@ -25,6 +25,14 @@ const playlistSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    isOffline: {
+      type: Boolean,
+      default: false,
+    },
+    coverImage: {
+      type: String,
+      default: '',
+    },
   },
   { timestamps: true }
 );

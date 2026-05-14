@@ -18,6 +18,7 @@ app.use("/api/songs", require("./routes/songs"));
 app.use("/api/playlists", require("./routes/playlists"));
 app.use("/api/history", require("./routes/history"));
 app.use("/api/rooms", require("./routes/rooms"));
+app.use("/api/likes", require("./routes/likes"));
 
 app.get("/", (req, res) => {
   res.send("API running...");

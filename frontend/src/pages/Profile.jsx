@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import '../styles/Profile.css';
 
@@ -8,7 +9,7 @@ const ProfilePage = () => {
   return (
     <div className="page-container">
       <div className="back-nav">
-        <a href="/">Home</a>
+        <Link to="/">Home</Link>
       </div>
 
       <main className="main-content">

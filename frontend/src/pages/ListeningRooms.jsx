@@ -1,159 +1,207 @@
-import React, { useState, useEffect } from 'react';
-import { io } from 'socket.io-client';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { roomsAPI } from '../services/api';
-import '../styles/ListeningRooms.css';
+import TopNav from '../components/TopNav';
+import RoomCard from '../components/RoomCard';
+import Loading from '../components/Loading';
 
 const ListeningRoomsPage = () => {
+  const navigate = useNavigate();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [newRoomName, setNewRoomName] = useState('');
-  const [selectedRoom, setSelectedRoom] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [messageInput, setMessageInput] = useState('');
-  const [socket, setSocket] = useState(null);
+  const [modal, setModal] = useState(false);
+  const [name, setName] = useState('');
+  const [isPrivate, setIsPrivate] = useState(false);
+  const [maxMembers, setMaxMembers] = useState(10);
+  const [durationType, setDurationType] = useState('unlimited');
+  const [durationPreset, setDurationPreset] = useState('30');
+  const [customMinutes, setCustomMinutes] = useState('45');
 
-  const SOCKET_URL = process.env.REACT_APP_SOCKET_URL || 'http://localhost:5000';
-
-  useEffect(() => {
-    fetchRooms();
-    const newSocket = io(SOCKET_URL);
-    setSocket(newSocket);
-
-    return () => newSocket.disconnect();
-  }, []);
-
-  const fetchRooms = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await roomsAPI.getAll();
-      setRooms(response.data || []);
-    } catch (error) {
-      console.error('[v0] Fetch rooms error:', error);
+      const res = await roomsAPI.getAll();
+      setRooms(res.data || []);
+    } catch {
       setRooms([]);
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 12000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const resolveMinutes = () => {
+    if (durationType !== 'limited') return null;
+    if (durationPreset === 'custom') {
+      const n = parseInt(customMinutes, 10);
+      return Number.isNaN(n) || n < 1 ? 30 : Math.min(n, 24 * 60);
+    }
+    return parseInt(durationPreset, 10) || 30;
   };
 
-  const handleCreateRoom = async () => {
-    if (!newRoomName.trim()) return;
-
+  const handleCreate = async () => {
+    if (!name.trim()) return;
+    const minutes = resolveMinutes();
     try {
-      const response = await roomsAPI.create({ name: newRoomName });
-      setRooms([...rooms, response.data]);
-      setNewRoomName('');
-    } catch (error) {
-      console.error('[v0] Create room error:', error);
-      alert('Failed to create room');
+      const res = await roomsAPI.create({
+        name: name.trim(),
+        isPrivate,
+        maxMembers,
+        durationType: durationType === 'limited' ? 'limited' : 'unlimited',
+        durationMinutes: minutes,
+      });
+      setModal(false);
+      setName('');
+      await load();
+      navigate(`/room/${res.data._id}`);
+    } catch (e) {
+      console.error(e);
+      alert('Could not create room');
     }
   };
 
-  const handleJoinRoom = async (room) => {
+  const handleJoin = async (room) => {
     try {
-      const response = await roomsAPI.join(room._id);
-      setSelectedRoom(response.data);
-
-      if (socket) {
-        socket.emit('join_room', room._id);
-        socket.on('new_message', (msg) => {
-          setMessages(prev => [...prev, msg]);
-        });
-      }
-
-      const messagesResponse = await roomsAPI.getMessages(room._id);
-      setMessages(messagesResponse.data || []);
-    } catch (error) {
-      console.error('[v0] Join room error:', error);
-      alert('Failed to join room');
+      await roomsAPI.join(room._id);
+      navigate(`/room/${room._id}`);
+    } catch (e) {
+      console.error(e);
+      alert(e.response?.data?.error || 'Could not join room');
     }
-  };
-
-  const handleSendMessage = () => {
-    if (!messageInput.trim() || !selectedRoom || !socket) return;
-
-    socket.emit('send_message', {
-      roomId: selectedRoom._id,
-      message: messageInput,
-    });
-    setMessageInput('');
   };
 
   return (
-    <div className="page-container">
-      <div className="back-nav">
-        <a href="/">Home</a>
-      </div>
+    <div className="app-page">
+      <TopNav />
 
-      <main className="main-content">
-        <h1>Listening Rooms</h1>
-
-        <div className="create-room">
-          <input
-            type="text"
-            value={newRoomName}
-            onChange={(e) => setNewRoomName(e.target.value)}
-            placeholder="New room name..."
-            onKeyPress={(e) => e.key === 'Enter' && handleCreateRoom()}
-          />
-          <button onClick={handleCreateRoom}>Create Room</button>
+      <main className="page-pad">
+        <div className="rooms-head">
+          <div>
+            <h1 className="page-title">Rooms</h1>
+            <p className="page-lead muted">Listen together with friends in real time.</p>
+          </div>
+          <button type="button" className="btn-primary" onClick={() => setModal(true)}>
+            Create room
+          </button>
         </div>
 
-        {!selectedRoom ? (
-          <>
-            {loading ? (
-              <div className="loading">Loading rooms...</div>
-            ) : rooms.length === 0 ? (
-              <div className="empty">No rooms available</div>
-            ) : (
-              <div className="rooms-grid">
-                {rooms.map(room => (
-                  <div key={room._id} className="room-card">
-                    <h3>{room.name}</h3>
-                    <p>{room.users?.length || 0} users</p>
-                    <button onClick={() => handleJoinRoom(room)}>Join Room</button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
+        {loading ? (
+          <Loading text="Loading rooms..." />
+        ) : rooms.length === 0 ? (
+          <p className="muted">No active rooms. Create one to get started.</p>
         ) : (
-          <div className="room-detail">
-            <button className="back-btn" onClick={() => setSelectedRoom(null)}>Back</button>
-            <h2>{selectedRoom.name}</h2>
-
-            <div className="room-content">
-              <div className="chat-section">
-                <div className="messages">
-                  {messages.map((msg, idx) => (
-                    <div key={idx} className="message">
-                      <strong>{msg.userId?.name || 'User'}:</strong> {msg.message}
-                    </div>
-                  ))}
-                </div>
-                <div className="message-input">
-                  <input
-                    type="text"
-                    value={messageInput}
-                    onChange={(e) => setMessageInput(e.target.value)}
-                    placeholder="Send message..."
-                    onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-                  />
-                  <button onClick={handleSendMessage}>Send</button>
-                </div>
-              </div>
-
-              <div className="room-info">
-                <h4>Users in Room</h4>
-                <ul>
-                  {selectedRoom.users?.map(user => (
-                    <li key={user._id}>{user.name}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+          <div className="rooms-grid-mod">
+            {rooms.map((room) => (
+              <RoomCard key={room._id} room={room} onJoin={handleJoin} />
+            ))}
           </div>
         )}
       </main>
+
+      {modal && (
+        <div className="modal-overlay" role="presentation" onClick={() => setModal(false)}>
+          <div className="modal modal-room" onClick={(e) => e.stopPropagation()}>
+            <h2>Create listening room</h2>
+
+            <label className="field-label">Room name</label>
+            <input
+              className="input-dark"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Friday night vibes"
+            />
+
+            <label className="field-label">Room type</label>
+            <div className="radio-row">
+              <label>
+                <input
+                  type="radio"
+                  checked={!isPrivate}
+                  onChange={() => setIsPrivate(false)}
+                />
+                Public
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  checked={isPrivate}
+                  onChange={() => setIsPrivate(true)}
+                />
+                Private (link invite)
+              </label>
+            </div>
+
+            <label className="field-label">Max members</label>
+            <input
+              className="input-dark"
+              type="number"
+              min={2}
+              max={200}
+              value={maxMembers}
+              onChange={(e) => setMaxMembers(parseInt(e.target.value, 10) || 2)}
+            />
+
+            <label className="field-label">Room duration</label>
+            <div className="radio-row">
+              <label>
+                <input
+                  type="radio"
+                  checked={durationType === 'unlimited'}
+                  onChange={() => setDurationType('unlimited')}
+                />
+                Unlimited (host closes manually)
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  checked={durationType === 'limited'}
+                  onChange={() => setDurationType('limited')}
+                />
+                Limited time
+              </label>
+            </div>
+
+            {durationType === 'limited' && (
+              <>
+                <label className="field-label">Length</label>
+                <select
+                  className="input-dark"
+                  value={durationPreset}
+                  onChange={(e) => setDurationPreset(e.target.value)}
+                >
+                  <option value="30">30 minutes</option>
+                  <option value="60">1 hour</option>
+                  <option value="120">2 hours</option>
+                  <option value="custom">Custom (minutes)</option>
+                </select>
+                {durationPreset === 'custom' && (
+                  <input
+                    className="input-dark"
+                    type="number"
+                    min={1}
+                    value={customMinutes}
+                    onChange={(e) => setCustomMinutes(e.target.value)}
+                  />
+                )}
+              </>
+            )}
+
+            <div className="modal-actions">
+              <button type="button" className="btn-ghost" onClick={() => setModal(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn-primary" onClick={handleCreate}>
+                Create
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

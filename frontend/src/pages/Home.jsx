@@ -1,329 +1,184 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
-import { songsAPI } from "../services/api";
-import { useAuth } from "../context/AuthContext";
-import Loading from "../components/Loading";
-import "../styles/Home.css";
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { Play } from 'lucide-react';
+import { songsAPI, clearSongsCache } from '../services/api';
+import { resolvedLangKey } from '../utils/songLanguage';
+import { usePlayer } from '../context/PlayerContext';
+import TopNav from '../components/TopNav';
+import SectionRow from '../components/SectionRow';
+import SongCard from '../components/SongCard';
+import Loading from '../components/Loading';
+
+function normMood(m) {
+  return String(m || '').toLowerCase();
+}
 
 const HomePage = () => {
-
-  const { user, logout } = useAuth();
-
+  const { playSong, toggleLike, isLiked } = usePlayer();
   const [songs, setSongs] = useState([]);
-  const [filteredSongs, setFilteredSongs] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  const [currentSong, setCurrentSong] = useState(null);
-  const [search, setSearch] = useState("");
-
-  const audioRef = useRef(null);
-
-
-
-  /* FETCH SONGS */
+  const [search, setSearch] = useState('');
 
   const fetchSongs = useCallback(async () => {
-
+    setLoading(true);
     try {
-
-      const res = await songsAPI.getAll();
-
+      clearSongsCache();
+      const res = await songsAPI.getAll({ limit: 500, page: 1 });
       setSongs(res.data.songs || []);
-      setFilteredSongs(res.data.songs || []);
-
     } catch {
-
       setSongs([]);
-      setFilteredSongs([]);
-
     } finally {
-
       setLoading(false);
-
     }
-
   }, []);
 
-
-
   useEffect(() => {
-
     fetchSongs();
-
   }, [fetchSongs]);
 
-
-
-  /* SEARCH */
-
-  useEffect(() => {
-
-    const result = songs.filter(song =>
-
-      song.title.toLowerCase().includes(search.toLowerCase()) ||
-
-      song.artist.toLowerCase().includes(search.toLowerCase())
-
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return null;
+    return songs.filter(
+      (s) =>
+        (s.title || '').toLowerCase().includes(q) ||
+        (s.artist || '').toLowerCase().includes(q)
     );
-
-    setFilteredSongs(result);
-
   }, [search, songs]);
 
+  const trending = useMemo(() => songs.slice(0, 12), [songs]);
+  const recommended = useMemo(() => {
+    if (songs.length <= 12) return songs;
+    return songs.slice(12, 24);
+  }, [songs]);
 
-
-  /* PLAYER */
-
-  const playSong = (song) => {
-
-    setCurrentSong(song);
-
-  };
-
-
-
-  useEffect(() => {
-
-    if (currentSong && audioRef.current) {
-
-      audioRef.current.load();
-      audioRef.current.play();
-
-    }
-
-  }, [currentSong]);
-
-
-
-  /* FIXED COVER FUNCTION */
-
-  const getCover = (song) => {
-
-    if (!song.coverImage) {
-
-      return "https://via.placeholder.com/300x300?text=Music";
-
-    }
-
-    // external cover from iTunes API
-    if (song.coverImage.startsWith("http")) {
-
-      return song.coverImage;
-
-    }
-
-    // local uploaded cover
-    return `http://localhost:5000${song.coverImage}`;
-
-  };
-
-
-
-  /* GROUPING */
-
-  const featured = songs.slice(0, 6);
-
-  const bollywood = songs.filter(s => s.genre === "Bollywood");
-
-  const party = songs.filter(s => s.mood === "party");
-
-  const romantic = songs.filter(s => s.mood === "romantic");
-
-  const sad = songs.filter(s => s.mood === "sad");
-
-
-
-  /* ROW COMPONENT */
-
-  const Row = ({ title, list }) => (
-
-    list.length > 0 && (
-
-      <section>
-
-        <h2>{title}</h2>
-
-        <div className="row-scroll">
-
-          {list.map(song => (
-
-            <div
-              key={song._id}
-              className="song-card"
-              onClick={() => playSong(song)}
-            >
-
-              <img
-                src={getCover(song)}
-                alt={song.title}
-              />
-
-              <h4>{song.title}</h4>
-
-              <p>{song.artist}</p>
-
-            </div>
-
-          ))}
-
-        </div>
-
-      </section>
-
-    )
-
+  const teluguHits = useMemo(
+    () => songs.filter((s) => resolvedLangKey(s) === 'telugu').slice(0, 12),
+    [songs]
+  );
+  const hindiHits = useMemo(
+    () => songs.filter((s) => resolvedLangKey(s) === 'hindi').slice(0, 12),
+    [songs]
+  );
+  const englishHits = useMemo(
+    () => songs.filter((s) => resolvedLangKey(s) === 'english').slice(0, 12),
+    [songs]
   );
 
+  const workout = useMemo(
+    () =>
+      songs
+        .filter(
+          (s) =>
+            /workout|gym|energy/i.test(s.genre || '') ||
+            /workout|gym/i.test(s.title || '')
+        )
+        .slice(0, 12),
+    [songs]
+  );
 
+  const focus = useMemo(
+    () => songs.filter((s) => normMood(s.mood) === 'focus').slice(0, 12),
+    [songs]
+  );
+  const romantic = useMemo(
+    () => songs.filter((s) => normMood(s.mood) === 'romantic').slice(0, 12),
+    [songs]
+  );
+  const party = useMemo(
+    () => songs.filter((s) => normMood(s.mood) === 'party').slice(0, 12),
+    [songs]
+  );
+  const sad = useMemo(
+    () => songs.filter((s) => normMood(s.mood) === 'sad').slice(0, 12),
+    [songs]
+  );
+
+  const hero = trending[0] || songs[0];
+
+  const renderRow = (title, list, key) =>
+    list.length > 0 ? (
+      <SectionRow key={key} title={title}>
+        {list.map((song) => (
+          <SongCard
+            key={song._id}
+            song={song}
+            onPlay={(s) => playSong(s, list)}
+            liked={isLiked(song._id)}
+            onToggleLike={(s) => toggleLike(s._id)}
+          />
+        ))}
+      </SectionRow>
+    ) : null;
 
   return (
-
-    <div className="home">
-
-      {/* NAVBAR */}
-
-      <div className="navbar">
-
-        <h2>SoundWave</h2>
-
-        <div>
-
-          {user?.name}
-
-          <button>Playlists</button>
-
-          <button>Rooms</button>
-
-          <button>Dashboard</button>
-
-          <button onClick={logout}>Logout</button>
-
-        </div>
-
-      </div>
-
-
-
-      {/* SEARCH */}
-
-      <div className="search-box">
-
-        <input
-
-          placeholder="Search songs or artists..."
-
-          value={search}
-
-          onChange={(e)=>setSearch(e.target.value)}
-
-        />
-
-      </div>
-
-
+    <div className="app-page">
+      <TopNav showSearch search={search} onSearchChange={setSearch} />
 
       {loading ? (
-
-        <Loading/>
-
+        <div className="page-pad">
+          <Loading text="Loading your library..." />
+        </div>
       ) : (
-
-        <>
-
-          <Row title="🔥 Featured this week" list={featured}/>
-
-          <Row title="🎬 Bollywood Hits" list={bollywood}/>
-
-          <Row title="🎉 Party Songs" list={party}/>
-
-          <Row title="❤️ Romantic Songs" list={romantic}/>
-
-          <Row title="😢 Sad Songs" list={sad}/>
-
-
-
-          {search && (
-
-            <section>
-
-              <h2>Search Results</h2>
-
-              <div className="grid">
-
-                {filteredSongs.map(song => (
-
-                  <div
-                    key={song._id}
-                    className="song-card"
-                    onClick={()=>playSong(song)}
+        <main className="home-main">
+          {hero && (
+            <section className="hero-banner">
+              <div className="hero-gradient" />
+              <div className="hero-inner">
+                <div className="hero-copy">
+                  <p className="hero-kicker">Featured</p>
+                  <h1 className="hero-title">{hero.title}</h1>
+                  <p className="hero-artist">{hero.artist}</p>
+                  <button
+                    type="button"
+                    className="btn-hero-play"
+                    onClick={() => playSong(hero, trending.length ? trending : songs)}
                   >
-
-                    <img
-                      src={getCover(song)}
-                      alt={song.title}
-                    />
-
-                    <h4>{song.title}</h4>
-
-                    <p>{song.artist}</p>
-
-                  </div>
-
-                ))}
-
+                    <Play size={22} fill="currentColor" />
+                    Play
+                  </button>
+                </div>
               </div>
-
             </section>
-
           )}
 
-        </>
+          {filtered && (
+            <section className="page-pad">
+              <h2 className="page-section-title">Search results</h2>
+              <div className="section-row-scroll search-results">
+                {filtered.map((song) => (
+                  <SongCard
+                    key={song._id}
+                    song={song}
+                    onPlay={(s) => playSong(s, filtered)}
+                    liked={isLiked(song._id)}
+                    onToggleLike={(s) => toggleLike(s._id)}
+                  />
+                ))}
+              </div>
+              {filtered.length === 0 && (
+                <p className="muted">No songs match your search.</p>
+              )}
+            </section>
+          )}
 
+          {!search.trim() && (
+            <div className="home-sections">
+              {renderRow('Trending Now', trending, 'trend')}
+              {renderRow('Recommended for You', recommended, 'rec')}
+              {renderRow('Telugu Hits', teluguHits, 'te')}
+              {renderRow('Hindi Hits', hindiHits, 'hi')}
+              {renderRow('English Hits', englishHits, 'en')}
+              {renderRow('Workout', workout, 'wo')}
+              {renderRow('Focus', focus, 'fo')}
+              {renderRow('Romantic', romantic, 'ro')}
+              {renderRow('Party', party, 'pa')}
+              {renderRow('Sad', sad, 'sa')}
+            </div>
+          )}
+        </main>
       )}
-
-
-
-      {/* PLAYER */}
-
-      {currentSong && (
-
-        <div className="player">
-
-          <img
-
-            src={getCover(currentSong)}
-
-            alt={currentSong.title}
-
-          />
-
-          <div>
-
-            <h4>{currentSong.title}</h4>
-
-            <p>{currentSong.artist}</p>
-
-          </div>
-
-
-
-          <audio
-
-            ref={audioRef}
-
-            controls
-
-            src={`http://localhost:5000${currentSong.audioUrl}`}
-
-          />
-
-        </div>
-
-      )}
-
     </div>
-
   );
-
 };
 
 export default HomePage;

@@ -35,6 +35,24 @@ const listeningRoomSchema = new mongoose.Schema(
         ref: 'Song',
       },
     ],
+    isPrivate: {
+      type: Boolean,
+      default: false,
+    },
+    maxMembers: {
+      type: Number,
+      default: 50,
+      min: 2,
+      max: 200,
+    },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
   },
   { timestamps: true }
 );

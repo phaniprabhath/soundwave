@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { songsAPI } from '../services/api';
+import { Link } from 'react-router-dom';
+import { songsAPI, clearSongsCache } from '../services/api';
 import '../styles/Admin.css';
 
 const AdminPage = () => {
@@ -40,6 +41,7 @@ const AdminPage = () => {
 
     try {
       await songsAPI.create(formData);
+      clearSongsCache();
       setFormData({
         title: '',
         artist: '',
@@ -59,6 +61,7 @@ const AdminPage = () => {
 
     try {
       await songsAPI.delete(id);
+      clearSongsCache();
       setSongs(songs.filter(s => s._id !== id));
     } catch (error) {
       console.error('[v0] Delete song error:', error);
@@ -69,7 +72,7 @@ const AdminPage = () => {
   return (
     <div className="page-container">
       <div className="back-nav">
-        <a href="/">Home</a>
+        <Link to="/">Home</Link>
       </div>
 
       <main className="main-content">

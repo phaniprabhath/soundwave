@@ -1,4 +1,9 @@
 const Song = require('../models/Song');
+const {
+  buildAudioUrl,
+  languageToFolder,
+  songWithResolvedLanguage,
+} = require('../utils/audioFolders');
 
 exports.getAllSongs = async (req, res) => {
   try {
@@ -14,10 +19,12 @@ exports.getAllSongs = async (req, res) => {
       ];
     }
 
-    const songs = await Song.find(filter)
+    const docs = await Song.find(filter)
       .limit(parseInt(limit))
       .skip((parseInt(page) - 1) * parseInt(limit))
       .exec();
+
+    const songs = docs.map((d) => songWithResolvedLanguage(d));
 
     const total = await Song.countDocuments(filter);
 
@@ -34,7 +41,7 @@ exports.getSongById = async (req, res) => {
     if (!song) {
       return res.status(404).json({ error: 'Song not found' });
     }
-    res.json(song);
+    res.json(songWithResolvedLanguage(song));
   } catch (error) {
     console.error('[v0] Get song error:', error);
     res.status(500).json({ error: 'Failed to fetch song' });
@@ -49,10 +56,11 @@ exports.createSong = async (req, res) => {
       return res.status(400).json({ error: 'Required fields missing' });
     }
 
-    // Simulated file URLs - in production, use multer for actual uploads
+    const lang = language || 'English';
+    const slugFile = `${title.replace(/\s+/g, '-').toLowerCase()}.mp3`;
     const audioUrl = req.files?.audio
-      ? `/uploads/audio/${req.files.audio[0].filename}`
-      : `/uploads/audio/${title.replace(/\s+/g, '-').toLowerCase()}.mp3`;
+      ? `/uploads/audio/${languageToFolder(lang)}/${req.files.audio[0].filename}`
+      : buildAudioUrl(slugFile, lang);
 
     const coverImage = req.files?.cover
       ? `/uploads/images/${req.files.cover[0].filename}`
@@ -72,7 +80,7 @@ exports.createSong = async (req, res) => {
     });
 
     await song.save();
-    res.status(201).json(song);
+    res.status(201).json(songWithResolvedLanguage(song));
   } catch (error) {
     console.error('[v0] Create song error:', error);
     res.status(500).json({ error: 'Failed to create song' });
@@ -99,7 +107,7 @@ exports.searchSongs = async (req, res) => {
       return res.status(400).json({ error: 'Search query required' });
     }
 
-    const songs = await Song.find({
+    const docs = await Song.find({
       $or: [
         { title: { $regex: q, $options: 'i' } },
         { artist: { $regex: q, $options: 'i' } },
@@ -107,7 +115,7 @@ exports.searchSongs = async (req, res) => {
       ],
     }).limit(20);
 
-    res.json(songs);
+    res.json(docs.map((d) => songWithResolvedLanguage(d)));
   } catch (error) {
     console.error('[v0] Search songs error:', error);
     res.status(500).json({ error: 'Search failed' });

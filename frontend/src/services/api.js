@@ -24,9 +24,29 @@ export const authAPI = {
   getProfile: () => api.get('/auth/profile'),
 };
 
+let songsCache = { at: 0, key: '', data: null };
+const SONGS_CACHE_MS = 45_000;
+
+export function clearSongsCache() {
+  songsCache = { at: 0, key: '', data: null };
+}
+
 // Songs
 export const songsAPI = {
-  getAll: (params) => api.get('/songs', { params }),
+  getAll: async (params) => {
+    const key = JSON.stringify(params || {});
+    const now = Date.now();
+    if (
+      songsCache.data &&
+      songsCache.key === key &&
+      now - songsCache.at < SONGS_CACHE_MS
+    ) {
+      return { data: songsCache.data };
+    }
+    const res = await api.get('/songs', { params });
+    songsCache = { at: now, key, data: res.data };
+    return res;
+  },
   getById: (id) => api.get(`/songs/${id}`),
   search: (q) => api.get('/songs/search', { params: { q } }),
   create: (data) => api.post('/songs', data),
@@ -60,10 +80,18 @@ export const roomsAPI = {
   getById: (id) => api.get(`/rooms/${id}`),
   create: (data) => api.post('/rooms', data),
   join: (id) => api.post(`/rooms/${id}/join`),
+  leave: (id) => api.post(`/rooms/${id}/leave`),
+  updatePlayback: (id, body) => api.patch(`/rooms/${id}/playback`, body),
   addToQueue: (id, songId) =>
     api.post(`/rooms/${id}/queue`, { songId }),
   getMessages: (id) => api.get(`/rooms/${id}/messages`),
   delete: (id) => api.delete(`/rooms/${id}`),
+};
+
+// Likes
+export const likesAPI = {
+  getAll: () => api.get('/likes'),
+  toggle: (songId) => api.post('/likes/toggle', { songId }),
 };
 
 export default api;
